@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MotionHub</string>
+    <string name="module_description">快手功能增强模块，仅适配快手 14.11.20.51705 / 14.11.40.51911</string>
+    <string name="settings_search_hint">搜索功能</string>
+    <string name="settings_search_empty">没有找到相关功能</string>
+    <string name="settings_search_results">搜索结果</string>
+    <string name="settings_search_clear">清空搜索</string>
+</resources>

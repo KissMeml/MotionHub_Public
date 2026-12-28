@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="motionhub_settings_entry_tag" type="id" />
+    <item name="motionhub_bottombar_hidden_tag" type="id" />
+    <item name="motionhub_bottombar_layout_tag" type="id" />
+    <item name="motionhub_share_parser_tag" type="id" />
+</resources>

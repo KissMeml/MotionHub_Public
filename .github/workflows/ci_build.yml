@@ -1,0 +1,89 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # 每次构建前清掉 3 天前的产物，避免 Actions 存储配额占满
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Delete artifacts older than 3 days
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 100,
+            })
+            let deleted = 0
+            for (const artifact of artifacts) {
+              if (new Date(artifact.created_at).getTime() >= cutoff) continue
+              try {
+                await github.rest.actions.deleteArtifact({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  artifact_id: artifact.id,
+                })
+                deleted++
+              } catch (error) {
+                core.warning(`delete artifact ${artifact.id} failed: ${error.message}`)
+              }
+            }
+            core.info(`deleted ${deleted} artifacts older than 3 days`)
+
+  build:
+    needs: cleanup
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build with Gradle
+        run: ./gradlew :app:assembleRelease
+
+      # 版本名是构建时间（如 20261219124628），从产物 manifest 读取后重命名
+      - name: Rename APK
+        id: apk
+        run: |
+          AAPT2=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          version=$("$AAPT2" dump badging app/build/outputs/apk/release/app-release.apk \
+            | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          name="MotionHub_${version}-release.apk"
+          mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/$name"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "path=app/build/outputs/apk/release/$name" >> "$GITHUB_OUTPUT"
+
+      # archive: false 直接上传 APK，不再套一层 zip；文件名即产物名
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        # 配额满时不把整个构建判失败，构建本身已经成功
+        continue-on-error: true
+        with:
+          name: MotionHub-App-${{ steps.apk.outputs.version }}
+          path: ${{ steps.apk.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          # 产物只保留 24 小时，避免多次构建把 GitHub Actions 存储配额占满
+          retention-days: 1
